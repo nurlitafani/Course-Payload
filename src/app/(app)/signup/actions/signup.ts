@@ -1,0 +1,53 @@
+'use server';
+
+import { getPayload } from "payload";
+import config from "@payload-config";
+import { cookies } from "next/headers";
+import { Customer } from "@/payload-types";
+
+interface SignupParams {
+    email: string;
+    password: string;
+}
+
+export interface SignupResponse {
+    success: boolean;
+    error?: string;
+}
+
+type Result = {
+    exp?: number;
+    token?: string;
+    user?: Customer; // Replace with actual user type if available
+}
+
+export async function signup({ email, password }: SignupParams): Promise<SignupResponse> {
+    const payload = await getPayload({ config });
+    try {
+        await payload.create({
+            collection: "customers",
+            data: { email, password },
+        })
+
+        const result: Result = await payload.login({
+            collection: "customers",
+            data: { email, password },
+        });
+
+        if (result.token) {
+            const cookieStore = await cookies();
+            cookieStore.set({
+                name: "payload-token",
+                value: result.token,
+                httpOnly: true,
+                path:"/",
+            })
+            return { success: true };
+        } else {
+            return { success: false, error: "Login failed" };
+        }
+    } catch (_error) {
+        console.error("Signup error:", _error);
+        return { success : false, error: "Signup Failed"}
+    }
+}
